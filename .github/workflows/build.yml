@@ -7,10 +7,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -19,10 +20,28 @@ jobs:
         with:
           channel: 'stable'
 
+      - name: Check source
+        run: |
+          if [ ! -f src/main.dart ]; then
+            echo "::error::Нет файла src/main.dart"
+            exit 1
+          fi
+
+          BAD=$(find src -maxdepth 1 -type f ! -name 'main.dart' -print -quit)
+          if [ -n "$BAD" ]; then
+            echo "::error::Лишний файл в папке src: $BAD. В src должно быть только main.dart"
+            exit 1
+          fi
+
+          if grep -q "mobile_scanner" src/main.dart; then
+            echo "::error::src/main.dart старый: найден mobile_scanner. Нужна версия Stable Minimal v3 без сканера."
+            exit 1
+          fi
+
       - name: Create Flutter project
         run: flutter create --platforms=android --org com.adreson --project-name pc_control .
 
-      - name: Copy main.dart
+      - name: Copy app
         run: cp src/main.dart lib/main.dart
 
       - name: Generate pubspec.yaml
@@ -46,16 +65,63 @@ jobs:
             uses-material-design: true
           EOF
 
-      - name: Fix Android permissions
+      - name: Patch AndroidManifest
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
-          sed -i 's|android:label="pc_control"|android:label="PC Control"|g' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+
+          inet = '<uses-permission android:name="android.permission.INTERNET" />'
+
+          if inet not in s:
+              s = s.replace(
+                  "<application",
+                  inet + "\n    <application",
+                  1,
+              )
+
+          if "android:usesCleartextTraffic" not in s:
+              s = s.replace(
+                  "<application",
+                  '<application android:usesCleartextTraffic="true"',
+                  1,
+              )
+
+          s = s.replace('android:label="pc_control"', 'android:label="PC Control"', 1)
+
+          p.write_text(s, encoding="utf-8")
+          PY
 
       - name: Install packages
-        run: flutter pub get
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee pub_get.log || {
+            echo "::error::flutter pub get failed. Скачайте артефакт build-logs"
+            tail -n 100 pub_get.log
+            exit 1
+          }
 
       - name: Build APK
-        run: flutter build apk --release
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee build_log.txt || {
+            echo "::error::Flutter build failed. Скачайте артефакт build-logs"
+            grep -m 1 -E "error:|FAILURE:|Execution failed|Target of URI|Could not resolve" build_log.txt | sed 's/^/::error::/' || true
+            tail -n 120 build_log.txt
+            exit 1
+          }
+
+      - name: Upload logs if failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build_log.txt
+            pub_get.log
+          if-no-files-found: ignore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
