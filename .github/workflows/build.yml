@@ -9,10 +9,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+
+      - name: Cache signing key (подпись одинакова между сборками)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pccontrol-stable-key-v1
 
       - name: Create project and copy files
         run: |
@@ -22,10 +29,10 @@ jobs:
           cp src/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           rm -rf test
 
-      - name: Get packages
+      - name: Pub get
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build APK
         run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
