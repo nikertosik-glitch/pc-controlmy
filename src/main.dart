@@ -154,9 +154,9 @@ class IntroScreen extends StatelessWidget {
                   windowCard(
                     title: 'Как подключиться',
                     child: Column(
-                      children: const [
+                      children: [
                         introLine('1', 'Откройте код на ПК', 'Там будет 6 цифр и адрес компьютера.'),
-                        SizedBox(height: 14),
+                        const SizedBox(height: 14),
                         introLine('2', 'Введите адрес и код', 'После первого входа ПК запомнится.'),
                       ],
                     ),
