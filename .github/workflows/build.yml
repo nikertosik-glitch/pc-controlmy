@@ -11,13 +11,20 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Create and build
+      - name: Setup and Build Signed APK
         run: |
-          flutter create --project-name pc_control .
+          flutter create --org com.adreson --project-name pc_control .
           cp src/pubspec.yaml pubspec.yaml
           cp src/main.dart lib/main.dart
           rm -rf test
+
+          # Создаём постоянный ключ подписи
+          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pccontrol -storepass adreson123 -keypass adreson123 -dname "CN=Adreson, OU=Dev, O=PCControl, L=City, S=State, C=RU"
+
           python3 -c '
+          import os
+
+          # AndroidManifest
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
           s = s.replace(
@@ -27,10 +34,29 @@ jobs:
           )
           s = s.replace("android:label=\"pc_control\"", "android:label=\"PC Control\"", 1)
           open(p, "w").write(s)
+
+          # build.gradle с правильной подписью
+          bg = "android/app/build.gradle"
+          b = open(bg).read()
+          b = b.replace(
+              "signingConfigs {",
+              """signingConfigs {
+                  release {
+                      storeFile file("../../release.jks")
+                      storePassword "adreson123"
+                      keyAlias "pccontrol"
+                      keyPassword "adreson123"
+                  }"""
+          )
+          b = b.replace("signingConfig = signingConfigs.debug", "signingConfig = signingConfigs.release")
+          open(bg, "w").write(b)
           '
+
           flutter pub get
           flutter build apk --release
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: PCControl-APK
+          name: PCControl-Signed
           path: build/app/outputs/flutter-apk/app-release.apk
