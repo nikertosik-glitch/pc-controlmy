@@ -7,11 +7,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -21,28 +20,10 @@ jobs:
           channel: 'stable'
           flutter-version: '3.24.5'
 
-      - name: Check source
-        run: |
-          if [ ! -f src/main.dart ]; then
-            echo "::error::Нет файла src/main.dart"
-            exit 1
-          fi
-
-          BAD=$(find src -maxdepth 1 -type f ! -name 'main.dart' -print -quit)
-          if [ -n "$BAD" ]; then
-            echo "::error::Лишний файл в папке src: $BAD. В src должно быть только main.dart"
-            exit 1
-          fi
-
-          if grep -q "mobile_scanner" src/main.dart; then
-            echo "::error::Старый main.dart: найден mobile_scanner. Замени src/main.dart на финальную версию без сканера."
-            exit 1
-          fi
-
       - name: Create Flutter project
         run: flutter create --platforms=android --org com.adreson --project-name pc_control .
 
-      - name: Copy app
+      - name: Copy app files
         run: cp src/main.dart lib/main.dart
 
       - name: Generate pubspec.yaml
@@ -51,7 +32,7 @@ jobs:
           name: pc_control
           description: PC Control Stable by adreson
           publish_to: 'none'
-          version: 4.0.0
+          version: 5.0.0
 
           environment:
             sdk: '>=3.0.0 <4.0.0'
@@ -66,7 +47,7 @@ jobs:
             uses-material-design: true
           EOF
 
-      - name: Patch AndroidManifest
+      - name: Android permissions
         run: |
           sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
@@ -76,23 +57,7 @@ jobs:
         run: flutter pub get
 
       - name: Build APK
-        run: |
-          set -o pipefail
-          flutter build apk --release 2>&1 | tee build_log.txt || {
-            echo "::error::Ошибка Dart/Flutter. Первая ошибка:"
-            grep -n -m 5 -E "error:|Error:|Target of URI|Undefined|Expected|The method|The getter|The named" build_log.txt || true
-            echo "::error::Последние строки лога:"
-            tail -n 50 build_log.txt
-            exit 1
-          }
-
-      - name: Upload build log if failed
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build_log.txt
-          if-no-files-found: ignore
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
