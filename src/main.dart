@@ -7,11 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ============================================================================
-// PC CONTROL · STABLE MINIMAL v3
-// Чистый, лёгкий, без сканера, без камеры, без тяжёлых эффектов.
-// ============================================================================
-
 const C_BG = Color(0xFF0E1116);
 const C_SURFACE = Color(0xFF151922);
 const C_CARD = Color(0xFF1B202A);
@@ -26,12 +21,14 @@ const C_AMBER = Color(0xFFFFD27D);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: C_BG,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: C_BG,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   runApp(const App());
 }
 
@@ -56,20 +53,12 @@ class App extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: C_BG,
-        colorScheme: const ColorScheme.dark(
-          primary: C_ACCENT,
-          secondary: C_PINK,
-          surface: C_SURFACE,
-        ),
+        colorScheme: const ColorScheme.dark(primary: C_ACCENT, secondary: C_PINK),
       ),
       home: const Gate(),
     );
   }
 }
-
-// ============================================================================
-// ПЕРВЫЙ ЗАПУСК
-// ============================================================================
 
 class Gate extends StatefulWidget {
   const Gate({super.key});
@@ -90,7 +79,7 @@ class _GateState extends State<Gate> {
 
   Future<void> _boot() async {
     final p = await SharedPreferences.getInstance();
-    intro = !(p.getBool('seen_intro_v3') ?? false);
+    intro = !(p.getBool('seen_intro_v4') ?? false);
     if (mounted) setState(() => loading = false);
   }
 
@@ -99,9 +88,7 @@ class _GateState extends State<Gate> {
     if (loading) {
       return const Scaffold(
         backgroundColor: C_BG,
-        body: Center(
-          child: CircularProgressIndicator(color: C_ACCENT, strokeWidth: 2),
-        ),
+        body: Center(child: CircularProgressIndicator(color: C_ACCENT, strokeWidth: 2)),
       );
     }
     return intro ? const IntroScreen() : const PairScreen();
@@ -113,7 +100,7 @@ class IntroScreen extends StatelessWidget {
 
   Future<void> _next(BuildContext context) async {
     final p = await SharedPreferences.getInstance();
-    await p.setBool('seen_intro_v3', true);
+    await p.setBool('seen_intro_v4', true);
     if (!context.mounted) return;
     Navigator.pushReplacement(
       context,
@@ -153,7 +140,7 @@ class IntroScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   const Text(
                     'Спокойный и лёгкий пульт для вашего компьютера.',
-                    style: TextStyle(color: C_MUTED, fontSize: 15, height: 1.45),
+                    style: TextStyle(color: C_MUTED, fontSize: 15, height: 1.4),
                   ),
                   const SizedBox(height: 24),
                   windowCard(
@@ -176,7 +163,7 @@ class IntroScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   windowCard(
-                    title: 'Важно',
+                    title: 'Интернет',
                     child: const Text(
                       'В Wi-Fi работает сразу. Для мобильного интернета включите Tailscale на ПК и телефоне, затем используйте адрес 100.x.x.x.',
                       style: TextStyle(color: C_MUTED, fontSize: 13, height: 1.45),
@@ -214,10 +201,6 @@ class IntroScreen extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// API
-// ============================================================================
-
 class Shot {
   final Uint8List bytes;
   final double aspect;
@@ -235,13 +218,11 @@ class Api {
   Map<String, String> get headers => {'X-Token': token};
 
   Future<Map<String, dynamic>> pair(String code) async {
-    final r = await http
-        .post(
-          Uri.parse('$base/api/pair'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'code': code, 'device': 'Android'}),
-        )
-        .timeout(const Duration(seconds: 7));
+    final r = await http.post(
+      Uri.parse('$base/api/pair'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'code': code, 'device': 'Android'}),
+    ).timeout(const Duration(seconds: 7));
 
     Map<String, dynamic> body = {};
     try {
@@ -255,9 +236,10 @@ class Api {
   }
 
   Future<Map<String, dynamic>> status() async {
-    final r = await http
-        .get(Uri.parse('$base/api/status'), headers: headers)
-        .timeout(const Duration(seconds: 5));
+    final r = await http.get(
+      Uri.parse('$base/api/status'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 5));
 
     if (r.statusCode == 401) throw Exception('unauthorized');
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
@@ -265,37 +247,36 @@ class Api {
   }
 
   Future<Shot> screenshot({int width = 720, int quality = 52}) async {
-    final r = await http
-        .get(
-          Uri.parse('$base/api/screenshot?w=$width&q=$quality&cursor=1'),
-          headers: headers,
-        )
-        .timeout(const Duration(seconds: 10));
+    final r = await http.get(
+      Uri.parse('$base/api/screenshot?w=$width&q=$quality&cursor=1'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 10));
 
     if (r.statusCode == 401) throw Exception('unauthorized');
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
 
-    final w = double.tryParse(r.headers['x-w'] ?? '') ?? 16;
-    final h = double.tryParse(r.headers['x-h'] ?? '') ?? 9;
-    return Shot(r.bodyBytes, w / h);
+    final w = double.tryParse(r.headers['x-w'] ?? '') ?? 16.0;
+    final h = double.tryParse(r.headers['x-h'] ?? '') ?? 9.0;
+    return Shot(r.bodyBytes, h == 0 ? 16 / 9 : w / h);
   }
 
   Future<Map<String, dynamic>> programs() async {
-    final r = await http
-        .get(Uri.parse('$base/api/programs'), headers: headers)
-        .timeout(const Duration(seconds: 5));
+    final r = await http.get(
+      Uri.parse('$base/api/programs'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 5));
 
     if (r.statusCode != 200) return {};
     return Map<String, dynamic>.from(jsonDecode(r.body) as Map);
   }
 
   Future<List<Map<String, dynamic>>> apps() async {
-    final r = await http
-        .get(Uri.parse('$base/api/apps'), headers: headers)
-        .timeout(const Duration(seconds: 5));
+    final r = await http.get(
+      Uri.parse('$base/api/apps'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 5));
 
     if (r.statusCode != 200) return [];
-
     final data = Map<String, dynamic>.from(jsonDecode(r.body) as Map);
     final list = data['apps'] as List?;
     if (list == null) return [];
@@ -306,13 +287,11 @@ class Api {
     final body = <String, dynamic>{'action': act};
     body.addAll(extra);
 
-    final r = await http
-        .post(
-          Uri.parse('$base/api/action'),
-          headers: {'X-Token': token, 'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 6));
+    final r = await http.post(
+      Uri.parse('$base/api/action'),
+      headers: {'X-Token': token, 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    ).timeout(const Duration(seconds: 6));
 
     if (r.statusCode != 200) {
       String msg = 'Ошибка ${r.statusCode}';
@@ -323,10 +302,6 @@ class Api {
     }
   }
 }
-
-// ============================================================================
-// ПОДКЛЮЧЕНИЕ
-// ============================================================================
 
 class PairScreen extends StatefulWidget {
   const PairScreen({super.key});
@@ -362,7 +337,6 @@ class _PairScreenState extends State<PairScreen> {
     hostC.text = p.getString('host') ?? '';
     portC.text = p.getString('port') ?? '8766';
     final token = p.getString('token') ?? '';
-
     if (token.isEmpty || hostC.text.isEmpty) return;
 
     setState(() => loading = true);
@@ -409,8 +383,7 @@ class _PairScreenState extends State<PairScreen> {
         await p.setString('port', port.toString());
         await p.setString('token', api.token);
 
-        final name = (res['name'] ?? 'PC').toString();
-        if (mounted) _open(api, name);
+        if (mounted) _open(api, (res['name'] ?? 'PC').toString());
       } else {
         final p = await SharedPreferences.getInstance();
         api.token = p.getString('token') ?? '';
@@ -420,9 +393,7 @@ class _PairScreenState extends State<PairScreen> {
         if (mounted) _open(api, sstr(s, 'name') == '—' ? 'PC' : sstr(s, 'name'));
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => err = e.toString().replaceAll('Exception: ', ''));
-      }
+      if (mounted) setState(() => err = e.toString().replaceAll('Exception: ', ''));
     }
 
     if (mounted) setState(() => loading = false);
@@ -468,7 +439,7 @@ class _PairScreenState extends State<PairScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const fieldLabel('АДРЕС ПК'),
+                        const FieldLabel('АДРЕС ПК'),
                         const SizedBox(height: 7),
                         Row(
                           children: [
@@ -476,11 +447,7 @@ class _PairScreenState extends State<PairScreen> {
                               flex: 3,
                               child: TextField(
                                 controller: hostC,
-                                style: const TextStyle(
-                                  color: C_TEXT,
-                                  fontFamily: 'monospace',
-                                  fontSize: 14,
-                                ),
+                                style: const TextStyle(color: C_TEXT, fontFamily: 'monospace', fontSize: 14),
                                 decoration: inputDeco('192.168.1.42 или 100.x.x.x'),
                               ),
                             ),
@@ -491,18 +458,14 @@ class _PairScreenState extends State<PairScreen> {
                                 controller: portC,
                                 keyboardType: TextInputType.number,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: C_TEXT,
-                                  fontFamily: 'monospace',
-                                  fontSize: 14,
-                                ),
+                                style: const TextStyle(color: C_TEXT, fontFamily: 'monospace', fontSize: 14),
                                 decoration: inputDeco('8766'),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 16),
-                        const fieldLabel('КОД С ЭКРАНА ПК'),
+                        const FieldLabel('КОД С ЭКРАНА ПК'),
                         const SizedBox(height: 7),
                         TextField(
                           controller: codeC,
@@ -547,9 +510,9 @@ class _PairScreenState extends State<PairScreen> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: C_PINK.withAlpha(25),
+                              color: C_PINK.withOpacity(0.12),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: C_PINK.withAlpha(80)),
+                              border: Border.all(color: C_PINK.withOpacity(0.4)),
                             ),
                             child: Text(
                               err,
@@ -577,21 +540,13 @@ class _PairScreenState extends State<PairScreen> {
   }
 }
 
-// ============================================================================
-// ГЛАВНОЕ ПРИЛОЖЕНИЕ
-// ============================================================================
-
 enum ScreenMode { pause, auto, live }
 
 class HomeScreen extends StatefulWidget {
   final Api api;
   final String pcName;
 
-  const HomeScreen({
-    super.key,
-    required this.api,
-    required this.pcName,
-  });
+  const HomeScreen({super.key, required this.api, required this.pcName});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -685,7 +640,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     while (!disposed) {
       final m = modeV.value;
-
       if (tab <= 1 && m != ScreenMode.pause) {
         await _grabFrame(
           width: m == ScreenMode.live ? 640 : 800,
@@ -698,7 +652,6 @@ class _HomeScreenState extends State<HomeScreen> {
         await Future.delayed(const Duration(milliseconds: 350));
       }
     }
-
     loopRunning = false;
   }
 
@@ -831,7 +784,7 @@ class _HomeScreenState extends State<HomeScreen> {
         duration: const Duration(milliseconds: 1500),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(13),
-          side: BorderSide(color: color.withAlpha(70)),
+          side: BorderSide(color: color.withOpacity(0.35)),
         ),
       ),
     );
@@ -995,7 +948,10 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
 
     return Container(
-      decoration: const BoxDecoration(color: C_SURFACE, border: Border(top: BorderSide(color: C_LINE))),
+      decoration: const BoxDecoration(
+        color: C_SURFACE,
+        border: Border(top: BorderSide(color: C_LINE)),
+      ),
       child: SafeArea(
         top: false,
         child: SizedBox(
@@ -1054,7 +1010,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _screenCard(height: 330),
         const SizedBox(height: 12),
         windowCard(
-          title: 'Как показывать экран',
+          title: 'Режимы экрана',
           child: const Text(
             'Пауза — не тратит трафик. Авто — лёгкие кадры раз в 1.5 секунды. LIVE — плавный режим без тяжёлого видеопотока. HD — один чёткий кадр с увеличением.',
             style: TextStyle(color: C_MUTED, fontSize: 13, height: 1.45),
@@ -1144,10 +1100,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 return LayoutBuilder(
                   builder: (ctx, con) {
-                    final box = con.biggest;
                     return GestureDetector(
                       onTapUp: (d) {
-                        final rect = containRect(box, current.aspect);
+                        final rect = containRect(con.biggest, current.aspect);
                         if (!rect.contains(d.localPosition)) return;
 
                         if (tapV.value) {
@@ -1185,9 +1140,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       height: 40,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
-                        color: enabled ? C_ACCENT.withAlpha(26) : C_CARD,
+                        color: enabled ? C_ACCENT.withOpacity(0.12) : C_CARD,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: enabled ? C_ACCENT.withAlpha(90) : C_LINE),
+                        border: Border.all(color: enabled ? C_ACCENT.withOpacity(0.45) : C_LINE),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1226,10 +1181,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => FullscreenScreen(
-          initial: initial,
-          onRefresh: _highShot,
-        ),
+        builder: (_) => FullscreenScreen(initial: initial, onRefresh: _highShot),
       ),
     );
   }
@@ -1606,10 +1558,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ============================================================================
-// ПОЛНЫЙ ЭКРАН HD
-// ============================================================================
-
 class FullscreenScreen extends StatefulWidget {
   final Shot initial;
   final Future<Shot> Function() onRefresh;
@@ -1663,10 +1611,6 @@ class _FullscreenScreenState extends State<FullscreenScreen> {
     );
   }
 }
-
-// ============================================================================
-// ЛЁГКИЕ КОМПОНЕНТЫ
-// ============================================================================
 
 Widget windowCard({
   required String title,
@@ -1744,9 +1688,9 @@ Widget introLine(String mark, String title, String sub) {
   );
 }
 
-class fieldLabel extends StatelessWidget {
+class FieldLabel extends StatelessWidget {
   final String text;
-  const fieldLabel(this.text, {super.key});
+  const FieldLabel(this.text, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1759,7 +1703,7 @@ class fieldLabel extends StatelessWidget {
 
 InputDecoration inputDeco(String hint) => InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: C_MUTED.withAlpha(110)),
+      hintStyle: TextStyle(color: C_MUTED.withOpacity(0.45)),
       filled: true,
       fillColor: C_BG,
       contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
@@ -1769,7 +1713,7 @@ InputDecoration inputDeco(String hint) => InputDecoration(
     );
 
 Widget miniStat(String label, double value, Color color) {
-  final v = value.clamp(0.0, 100.0);
+  final v = value.clamp(0.0, 100.0).toDouble();
   return Expanded(
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
@@ -1810,7 +1754,7 @@ Widget modeChip(String text, bool active, Color color, VoidCallback onTap) {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: active ? color.withAlpha(30) : C_CARD,
+        color: active ? color.withOpacity(0.16) : C_CARD,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: active ? color : C_LINE),
       ),
@@ -1855,7 +1799,7 @@ Widget quickTile(IconData icon, String label, Color color, VoidCallback onTap) {
           Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(color: color.withAlpha(28), borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(color: color.withOpacity(0.14), borderRadius: BorderRadius.circular(11)),
             child: Icon(icon, size: 19, color: color),
           ),
           const SizedBox(height: 6),
