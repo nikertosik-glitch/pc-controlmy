@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v5
         with:
@@ -19,6 +19,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: '3.24.5'
 
       - name: Check source
         run: |
@@ -34,7 +35,7 @@ jobs:
           fi
 
           if grep -q "mobile_scanner" src/main.dart; then
-            echo "::error::src/main.dart старый: найден mobile_scanner. Нужна версия Stable Minimal v3 без сканера."
+            echo "::error::Старый main.dart: найден mobile_scanner. Замени src/main.dart на финальную версию без сканера."
             exit 1
           fi
 
@@ -50,7 +51,7 @@ jobs:
           name: pc_control
           description: PC Control Stable by adreson
           publish_to: 'none'
-          version: 3.0.0
+          version: 4.0.0
 
           environment:
             sdk: '>=3.0.0 <4.0.0'
@@ -58,8 +59,8 @@ jobs:
           dependencies:
             flutter:
               sdk: flutter
-            http: ^1.2.0
-            shared_preferences: ^2.2.2
+            http: 1.2.2
+            shared_preferences: 2.3.2
 
           flutter:
             uses-material-design: true
@@ -67,60 +68,30 @@ jobs:
 
       - name: Patch AndroidManifest
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text(encoding="utf-8")
-
-          inet = '<uses-permission android:name="android.permission.INTERNET" />'
-
-          if inet not in s:
-              s = s.replace(
-                  "<application",
-                  inet + "\n    <application",
-                  1,
-              )
-
-          if "android:usesCleartextTraffic" not in s:
-              s = s.replace(
-                  "<application",
-                  '<application android:usesCleartextTraffic="true"',
-                  1,
-              )
-
-          s = s.replace('android:label="pc_control"', 'android:label="PC Control"', 1)
-
-          p.write_text(s, encoding="utf-8")
-          PY
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="pc_control"/android:label="PC Control"/g' android/app/src/main/AndroidManifest.xml
 
       - name: Install packages
-        run: |
-          set -o pipefail
-          flutter pub get 2>&1 | tee pub_get.log || {
-            echo "::error::flutter pub get failed. Скачайте артефакт build-logs"
-            tail -n 100 pub_get.log
-            exit 1
-          }
+        run: flutter pub get
 
       - name: Build APK
         run: |
           set -o pipefail
           flutter build apk --release 2>&1 | tee build_log.txt || {
-            echo "::error::Flutter build failed. Скачайте артефакт build-logs"
-            grep -m 1 -E "error:|FAILURE:|Execution failed|Target of URI|Could not resolve" build_log.txt | sed 's/^/::error::/' || true
-            tail -n 120 build_log.txt
+            echo "::error::Ошибка Dart/Flutter. Первая ошибка:"
+            grep -n -m 5 -E "error:|Error:|Target of URI|Undefined|Expected|The method|The getter|The named" build_log.txt || true
+            echo "::error::Последние строки лога:"
+            tail -n 50 build_log.txt
             exit 1
           }
 
-      - name: Upload logs if failed
+      - name: Upload build log if failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
-          path: |
-            build_log.txt
-            pub_get.log
+          name: build-log
+          path: build_log.txt
           if-no-files-found: ignore
 
       - name: Upload APK
