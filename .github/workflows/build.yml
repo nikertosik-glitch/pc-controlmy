@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -18,39 +18,60 @@ jobs:
           cp src/main.dart lib/main.dart
           rm -rf test
 
-          # Создаём постоянный ключ подписи
-          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pccontrol -storepass adreson123 -keypass adreson123 -dname "CN=Adreson, OU=Dev, O=PCControl, L=City, S=State, C=RU"
+          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias pccontrol -storepass adreson123 -keypass adreson123 \
+            -dname "CN=Adreson, OU=Dev, O=PCControl, L=City, S=State, C=RU" -noprompt
 
-          python3 -c '
+          python3 << 'PY'
           import os
 
-          # AndroidManifest
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
           s = s.replace(
               "<application",
-              "<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.CAMERA\" />\n    <application\n        android:usesCleartextTraffic=\"true\"",
-              1
+              '<uses-permission android:name="android.permission.INTERNET" />\n'
+              '    <uses-permission android:name="android.permission.CAMERA" />\n'
+              '    <application\n        android:usesCleartextTraffic="true"',
+              1,
           )
-          s = s.replace("android:label=\"pc_control\"", "android:label=\"PC Control\"", 1)
+          s = s.replace('android:label="pc_control"', 'android:label="PC Control"', 1)
           open(p, "w").write(s)
 
-          # build.gradle с правильной подписью
-          bg = "android/app/build.gradle"
-          b = open(bg).read()
-          b = b.replace(
-              "signingConfigs {",
-              """signingConfigs {
-                  release {
-                      storeFile file("../../release.jks")
-                      storePassword "adreson123"
-                      keyAlias "pccontrol"
-                      keyPassword "adreson123"
-                  }"""
-          )
-          b = b.replace("signingConfig = signingConfigs.debug", "signingConfig = signingConfigs.release")
-          open(bg, "w").write(b)
-          '
+          kts = "android/app/build.gradle.kts"
+          groovy = "android/app/build.gradle"
+          path = kts if os.path.exists(kts) else groovy
+          b = open(path).read()
+          assert "    buildTypes {" in b, "buildTypes block not found"
+
+          if path == kts:
+              sign = '''    signingConfigs {
+        create("release") {
+            storeFile = file("../../release.jks")
+            storePassword = "adreson123"
+            keyAlias = "pccontrol"
+            keyPassword = "adreson123"
+        }
+    }
+'''
+              b = b.replace("    buildTypes {", sign + "    buildTypes {", 1)
+              b = b.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+              b = b.replace('signingConfig = signingConfigs.debug', 'signingConfig = signingConfigs.getByName("release")')
+          else:
+              sign = """    signingConfigs {
+        release {
+            storeFile file("../../release.jks")
+            storePassword 'adreson123'
+            keyAlias 'pccontrol'
+            keyPassword 'adreson123'
+        }
+    }
+"""
+              b = b.replace("    buildTypes {", sign + "    buildTypes {", 1)
+              b = b.replace("signingConfigs.debug", "signingConfigs.release")
+
+          open(path, "w").write(b)
+          print("Patched:", path)
+          PY
 
           flutter pub get
           flutter build apk --release
