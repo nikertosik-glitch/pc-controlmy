@@ -1,4 +1,4 @@
-name: Build Stable APK
+name: Build APK
 
 on:
   push:
@@ -8,59 +8,50 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
           flutter-version: '3.24.5'
 
-      - name: Create Flutter project
-        run: flutter create --platforms=android --org com.adreson --project-name pc_control .
-
-      - name: Copy app files
-        run: cp src/main.dart lib/main.dart
-
-      - name: Generate pubspec.yaml
+      - name: Prepare project
         run: |
-          cat > pubspec.yaml <<'EOF'
-          name: pc_control
-          description: PC Control Stable by adreson
-          publish_to: 'none'
-          version: 5.0.0
+          rm -rf android lib test build pubspec.yaml pubspec.lock .dart_tool
+          flutter create --platforms=android --org com.adreson --project-name pc_control .
+          rm -rf test
+          cp src/main.dart lib/main.dart
+          printf '%s\n' \
+            "name: pc_control" \
+            "publish_to: 'none'" \
+            "version: 5.0.0" \
+            "environment:" \
+            "  sdk: '>=3.0.0 <4.0.0'" \
+            "dependencies:" \
+            "  flutter:" \
+            "    sdk: flutter" \
+            "  http: 1.2.2" \
+            "  shared_preferences: 2.3.2" \
+            "flutter:" \
+            "  uses-material-design: true" > pubspec.yaml
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application android:usesCleartextTraffic="true"|' "$M"
+          sed -i 's|android:label="pc_control"|android:label="PC Control"|' "$M"
 
-          environment:
-            sdk: '>=3.0.0 <4.0.0'
-
-          dependencies:
-            flutter:
-              sdk: flutter
-            http: 1.2.2
-            shared_preferences: 2.3.2
-
-          flutter:
-            uses-material-design: true
-          EOF
-
-      - name: Android permissions
+      - name: Build
         run: |
-          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="pc_control"/android:label="PC Control"/g' android/app/src/main/AndroidManifest.xml
+          set -o pipefail
+          if ! (flutter pub get && flutter build apk --release) 2>&1 | tee build_log.txt; then
+            { grep -E -A3 "Error:|error:|went wrong|Because" build_log.txt || tail -n 9 build_log.txt; } | head -n 9 | sed 's/^/::error::/'
+            exit 1
+          fi
 
-      - name: Install packages
-        run: flutter pub get
-
-      - name: Build APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: PCControl-Stable-APK
+          name: PCControl-APK
           path: build/app/outputs/flutter-apk/app-release.apk
