@@ -2687,4 +2687,401 @@ class _HomeScreenState extends State<HomeScreen> {
 class FullscreenScreen extends StatefulWidget {
   final Shot initial;
   final Future<Shot> Function() onRefresh;
-  final Future<void> Function(double rx, double 
+  final Future<void> Function(double rx, double ry) onDoubleTapAbs;
+
+  const FullscreenScreen({
+    super.key,
+    required this.initial,
+    required this.onRefresh,
+    required this.onDoubleTapAbs,
+  });
+
+  @override
+  State<FullscreenScreen> createState() => _FullscreenScreenState();
+}
+
+class _FullscreenScreenState extends State<FullscreenScreen> {
+  late Shot current = widget.initial;
+  bool busy = false;
+
+  Future<void> _reload() async {
+    if (busy || !mounted) return;
+    setState(() => busy = true);
+    try {
+      final s = await widget.onRefresh();
+      if (mounted) setState(() => current = s);
+    } catch (_) {}
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> _click(Offset p, Size box) async {
+    final r = containRect(box, current.aspect);
+    if (!r.contains(p)) return;
+    await widget.onDoubleTapAbs(
+      (p.dx - r.left) / r.width,
+      (p.dy - r.top) / r.height,
+    );
+    await Future.delayed(const Duration(milliseconds: 350));
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        surfaceTintColor: Colors.transparent,
+        title: const Text(
+          'HD экран · 2× тап = клик',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.refresh_rounded, color: busy ? kMuted : kCyan),
+            onPressed: _reload,
+          ),
+        ],
+      ),
+      body: SizedBox.expand(
+        child: InteractiveViewer(
+          maxScale: 5.0,
+          child: LayoutBuilder(
+            builder: (_, con) => GestureDetector(
+              onDoubleTap: () {},
+              onDoubleTapDown: (d) => _click(d.localPosition, con.biggest),
+              child: Image.memory(
+                current.bytes,
+                width: con.maxWidth,
+                height: con.maxHeight,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+BoxDecoration _box(Color color, Color line, double radius) => BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: line),
+    );
+
+TextStyle _bold(Color color, double size) =>
+    TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w800);
+
+class PcCard extends StatelessWidget {
+  final String title;
+  final Color accent;
+  final Widget? trailing;
+  final Widget child;
+
+  const PcCard({
+    super.key,
+    required this.title,
+    this.accent = kCyan,
+    this.trailing,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _box(kSurface, kLine, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: _bold(kText, 13))),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(height: 1, color: kLine),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  final String label;
+  final double val;
+  final Color color;
+  const _StatPill({required this.label, required this.val, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = val.clamp(0.0, 100.0).toDouble();
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        decoration: _box(kSurface, kLine, 16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Text(label, style: _bold(kMuted, 10)),
+                const Spacer(),
+                Text('${v.round()}%', style: _bold(kText, 13)),
+              ],
+            ),
+            const SizedBox(height: 7),
+            LinearProgressIndicator(
+              value: v / 100,
+              minHeight: 4,
+              color: color,
+              backgroundColor: kCard,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModePill extends StatelessWidget {
+  final String text;
+  final bool active;
+  final Color color;
+  final VoidCallback onTap;
+  const _ModePill({
+    required this.text,
+    required this.active,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: _box(active ? color.withAlpha(32) : kCard, active ? color : kLine, 10),
+        child: Text(text, style: _bold(active ? color : kMuted, 11)),
+      ),
+    );
+  }
+}
+
+class _MiniBtn extends StatelessWidget {
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _MiniBtn({required this.label, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: _box(kCard, kLine, 11),
+        child: Text(label, style: _bold(color, 11)),
+      ),
+    );
+  }
+}
+
+class _MediaBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool accent;
+  final Color color;
+  const _MediaBtn({
+    required this.icon,
+    required this.onTap,
+    this.accent = false,
+    this.color = kText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: _box(accent ? kPink : kCard, accent ? kPink : kLine, 13),
+          child: Icon(icon, size: 21, color: accent ? kBg : color),
+        ),
+      ),
+    );
+  }
+}
+
+class _PowerTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final bool danger;
+  const _PowerTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        decoration: _box(
+          danger ? const Color(0xFF201018) : kCard,
+          danger ? kPink.withAlpha(90) : kLine,
+          16,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24, color: color),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _bold(danger ? kPink : kText, 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PadBtn extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _PadBtn({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 42,
+          alignment: Alignment.center,
+          decoration: _box(kCard, kLine, 12),
+          child: Text(label, style: _bold(kText, 12)),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimerBtn extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _TimerBtn({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => _PadBtn(label: label, onTap: onTap);
+}
+
+class _LaunchChips extends StatelessWidget {
+  final List<String> items;
+  final IconData icon;
+  final Color color;
+  final void Function(String) onTap;
+  const _LaunchChips({
+    required this.items,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final e in items)
+          InkWell(
+            onTap: () => onTap(e),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: _box(kCard, kLine, 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: color),
+                  const SizedBox(width: 7),
+                  Text(e, style: _bold(kText, 12)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _InfoLine extends StatelessWidget {
+  final String k;
+  final String v;
+  const _InfoLine({required this.k, required this.v});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(k, style: const TextStyle(color: kMuted, fontSize: 12)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.ellipsis,
+            style: _bold(kText, 12),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+InputDecoration appInputDeco(String hint) {
+  OutlineInputBorder line(Color c) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: BorderSide(color: c),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: TextStyle(color: kMuted.withAlpha(115), fontSize: 13),
+    filled: true,
+    fillColor: kBg,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+    enabledBorder: line(kLine),
+    focusedBorder: line(kCyan),
+  );
+}
+
+Rect containRect(Size box, double aspect) {
+  if (box.width <= 0 || box.height <= 0 || aspect <= 0) return Rect.zero;
+  final wide = box.width / box.height > aspect;
+  final w = wide ? box.height * aspect : box.width;
+  final h = wide ? box.height : box.width / aspect;
+  return Rect.fromLTWH((box.width - w) / 2, (box.height - h) / 2, w, h);
+}
+// КОНЕЦ ФАЙЛА
