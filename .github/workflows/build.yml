@@ -25,7 +25,7 @@ jobs:
           rm -rf android lib test build pubspec.yaml pubspec.lock .dart_tool
           flutter create --platforms=android --org com.adreson --project-name pc_control .
           rm -rf test
-          cp src/main.dart lib/main.dart
+          cp src/*.dart lib/
           printf '%s\n' \
             "name: pc_control" \
             "publish_to: 'none'" \
